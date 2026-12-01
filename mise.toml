@@ -9,11 +9,13 @@ run = [
 ]
 
 [tasks.plugins]
-description = "Install the local altr-stack plugins (altr-skills, context-weather)"
+description = "Install the local altr-stack plugins (altr-skills, context-weather, usage-chart)"
 run = [
   "claude plugin marketplace add ./ --scope project",
   "claude plugin install altr-skills@altr-stack --scope project",
   "claude plugin update altr-skills@altr-stack --scope project",
   "claude plugin install context-weather@altr-stack --scope project",
   "claude plugin update context-weather@altr-stack --scope project",
+  "claude plugin install usage-chart@altr-stack --scope project",
+  "claude plugin update usage-chart@altr-stack --scope project",
 ]

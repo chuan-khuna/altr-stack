@@ -1,0 +1,6 @@
+{
+  "name": "usage-chart",
+  "version": "0.1.0",
+  "description": "Records rate-limit usage % per hour to ~/.claude/usage-log/hourly.jsonl and charts it by week in a pane",
+  "types": "./types/index.d.ts"
+}

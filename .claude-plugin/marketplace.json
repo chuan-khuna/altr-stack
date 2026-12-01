@@ -14,6 +14,12 @@
       "source": "./plugins/context-weather",
       "description": "A weather band above the prompt: model, context fill, recent turns, rate limits, time and cost.",
       "version": "0.1.0"
+    },
+    {
+      "name": "usage-chart",
+      "source": "./plugins/usage-chart",
+      "description": "Records your rate-limit use each hour and charts it by week in a pane: /usage-chart.",
+      "version": "0.1.0"
     }
   ]
 }
