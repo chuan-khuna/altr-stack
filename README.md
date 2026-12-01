@@ -37,6 +37,16 @@ claude plugin install context-weather@altr-stack
 
 It needs Claude Code 2.1.318 or later, running in a terminal.
 
+### `usage-chart`
+
+Version 0.1.0. A Claude Code mod that records how much of your rate limits you use each hour, in `~/.claude/usage-log/hourly.jsonl`, and charts it by week in a pane: a heatmap by hour, the week's running total against the week before, and a list of past weeks. Open it with `/usage-chart`. Source and details: [`plugins/usage-chart`](plugins/usage-chart/README.md).
+
+```bash
+claude plugin install usage-chart@altr-stack
+```
+
+It needs a surface that places panes, such as Claude Code in a terminal, and records rows only on a Claude subscription.
+
 ## How to install
 
 ### As a Claude Code plugin
@@ -66,7 +76,7 @@ claude plugin install altr-skills@altr-stack --scope local
 
 `--scope local` writes both settings to `.claude/settings.local.json`. Git ignores that file, so the plugin stays on your machine.
 
-From a local clone, install both plugins for this repo only:
+From a local clone, install every plugin for this repo only:
 
 ```bash
 mise run plugins
