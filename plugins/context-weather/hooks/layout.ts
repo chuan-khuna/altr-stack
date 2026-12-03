@@ -1,6 +1,6 @@
 // Pure layout for the context-weather band: no `$`, so tests call it directly.
 //
-// layout(snapshot, columns, now) returns the hairline color and two rows of
+// layout(snapshot, columns, now) returns the frame color and two rows of
 // spans. The render hook maps each span to a Text.
 
 import type { Limit, Snapshot } from '../types'
@@ -25,12 +25,12 @@ export function forecastFor(percent: number): Forecast {
   return FORECAST.find(f => percent < f.upTo) ?? FORECAST[4]
 }
 
-// Rate-limit weather: calm / warm / hot.
+// Rate-limit weather: calm / warm / hot, shown as the percent's color.
 export type Level = 'calm' | 'warm' | 'hot'
 export const LEVEL = {
-  calm: { icon: '☀', color: 'cyan' },
-  warm: { icon: '☂', color: 'yellow' },
-  hot: { icon: '☇', color: 'red' },
+  calm: { color: 'cyan' },
+  warm: { color: 'yellow' },
+  hot: { color: 'red' },
 } as const
 
 export function fiveHourLevel(percent: number): Level {
@@ -91,7 +91,7 @@ export function duration(ms: number): string {
   return h > 0 ? `${two(h)}:${two(m)}:${two(s)}` : `${two(m)}:${two(s)}`
 }
 
-// Time until a reset: "3d02h" / "2h30m" / "45m" / "now".
+// Time until a reset: "3d02h05m" / "2h30m" / "45m" / "now".
 export function until(resetsAtMs: number, now: number): string {
   const diff = Math.floor((resetsAtMs - now) / 1000)
   if (diff <= 0) return 'now'
@@ -99,7 +99,7 @@ export function until(resetsAtMs: number, now: number): string {
   const h = Math.floor((diff % 86400) / 3600)
   const m = Math.floor((diff % 3600) / 60)
   const two = (n: number) => String(n).padStart(2, '0')
-  if (d > 0) return `${d}d${two(h)}h`
+  if (d > 0) return `${d}d${two(h)}h${two(m)}m`
   if (h > 0) return `${h}h${two(m)}m`
   return `${m}m`
 }
@@ -149,25 +149,25 @@ export function delta(history: number[]): string {
 
 const width = (spans: Span[]) => spans.reduce((n, s) => n + [...s.text].length, 0)
 
+// "5h 12% 2h30m   7d 41% 3d02h30m · use 0.44%/h · left 0.79%/h": each
+// percent, and the 7d use, in its level's color.
 function limitSpans(limits: Limit[], now: number, withPace: boolean): Span[] {
   const out: Span[] = []
   const five = limits.find(l => l.kind === 'five_hour')
   const seven = limits.find(l => l.kind === 'seven_day')
   if (five) {
     const lv = LEVEL[fiveHourLevel(five.percentUsed)]
-    out.push({ text: `${lv.icon} `, color: lv.color }, { text: '5h ', dim: true })
-    out.push({ text: `${Math.round(five.percentUsed)}%`, color: lv.color })
-    if (five.resetsAt) out.push({ text: ` ⟳${until(Date.parse(five.resetsAt), now)}`, dim: true })
+    out.push({ text: '5h ', dim: true }, { text: `${Math.round(five.percentUsed)}%`, color: lv.color })
+    if (five.resetsAt) out.push({ text: ` ${until(Date.parse(five.resetsAt), now)}`, dim: true })
   }
   if (seven) {
     if (out.length) out.push({ text: '   ' })
     const resets = seven.resetsAt ? Date.parse(seven.resetsAt) : NaN
     const pace = Number.isNaN(resets) ? null : sevenDayPace(seven.percentUsed, resets, now)
     const lv = LEVEL[pace ? pace.level : fiveHourLevel(seven.percentUsed)]
-    out.push({ text: `${lv.icon} `, color: lv.color }, { text: '7d ', dim: true })
-    out.push({ text: `${Math.round(seven.percentUsed)}%`, color: lv.color })
+    out.push({ text: '7d ', dim: true }, { text: `${Math.round(seven.percentUsed)}%`, color: lv.color })
     if (pace) {
-      out.push({ text: ` ⟳${until(resets, now)}`, dim: true })
+      out.push({ text: ` ${until(resets, now)}`, dim: true })
       if (withPace) {
         const f = (n: number | null) => (n === null ? '–' : n.toFixed(2))
         out.push({ text: ' · use ', dim: true }, { text: `${f(pace.use)}%/h`, color: lv.color })
@@ -178,16 +178,27 @@ function limitSpans(limits: Limit[], now: number, withPace: boolean): Span[] {
   return out
 }
 
-// Narrow widths drop, in order: use/left, then the chart, then the delta.
+// Row 1: `Model (effort)   ☀ Clear ▓▓░░░░░░░░ 11% 109k/1M ($1.33)   ▁▂▂█ ▲+98k last turn`.
+// Row 2: the rate limits and the 7d use/left, the session time at the right.
+// Narrow widths drop use/left from row 2, and from row 1, in order: the chart,
+// the delta, the cost, the effort.
 export function layout(snap: Snapshot, columns: number, now: number): Band {
   const f = forecastFor(snap.percent)
-  const model: Span[] = snap.model ? [{ text: snap.model, bold: true }, { text: '   ' }] : []
+  const model = (withEffort: boolean): Span[] => {
+    const out: Span[] = []
+    if (snap.model) out.push({ text: snap.model, bold: true })
+    if (withEffort && snap.effort) out.push({ text: `${out.length ? ' ' : ''}(${snap.effort})`, dim: true })
+    if (out.length) out.push({ text: '   ' })
+    return out
+  }
   const context: Span[] = [
     { text: `${f.icon} ${f.word} `, color: f.color, bold: true },
     { text: bar(snap.percent), color: f.color },
     { text: ` ${snap.percent}%`, color: f.color },
     { text: ` ${short(snap.tokens)}/${short(snap.window)}`, dim: true },
   ]
+  const cost = (withCost: boolean): Span[] =>
+    withCost && snap.costUsd !== null ? [{ text: ` ($${snap.costUsd.toFixed(2)})`, dim: true }] : []
   const lastTurn = (withChart: boolean, withDelta: boolean): Span[] => {
     const c = withChart ? chart(snap.history) : ''
     const d = withDelta ? delta(snap.history) : ''
@@ -199,24 +210,26 @@ export function layout(snap: Snapshot, columns: number, now: number): Band {
     return out
   }
   const right: Span[] = [{ text: duration(snap.measuredAt - snap.startedAt), dim: true }]
-  if (snap.costUsd !== null) right.push({ text: ` · $${snap.costUsd.toFixed(2)}`, dim: true })
-
   const row2 = (withPace: boolean): Span[] => {
     const left = limitSpans(snap.rateLimits, now, withPace)
     const gap = Math.max(left.length ? 3 : 0, columns - width(left) - width(right))
     return [...left, { text: ' '.repeat(gap) }, ...right]
   }
+  // Row 2 drops use/left when it does not fit.
+  const full = row2(true)
+  const limits = width(full) <= columns ? full : row2(false)
 
-  const steps: [boolean, boolean, boolean][] = [
-    [true, true, true],
-    [false, true, true],
-    [false, false, true],
-    [false, false, false],
+  const steps: [boolean, boolean, boolean, boolean][] = [
+    [true, true, true, true],
+    [false, true, true, true],
+    [false, false, true, true],
+    [false, false, false, true],
+    [false, false, false, false],
   ]
-  let rows: Span[][] = []
-  for (const [withPace, withChart, withDelta] of steps) {
-    rows = [[...model, ...context, ...lastTurn(withChart, withDelta)], row2(withPace)]
-    if (rows.every(r => width(r) <= columns)) break
+  let row1: Span[] = []
+  for (const [withChart, withDelta, withCost, withEffort] of steps) {
+    row1 = [...model(withEffort), ...context, ...cost(withCost), ...lastTurn(withChart, withDelta)]
+    if (width(row1) <= columns) break
   }
-  return { lineColor: f.color, rows }
+  return { lineColor: f.color, rows: [row1, limits] }
 }

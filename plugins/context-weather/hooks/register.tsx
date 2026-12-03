@@ -1,11 +1,13 @@
 // Context Weather: the status line's figures as a weather band above the prompt.
 //
-// session.start: a first reading, history cleared.
+// session.start: a first reading, history cleared; the effort from
+//   CLAUDE_CODE_EFFORT_LEVEL or the effortLevel setting.
+// turn.step: the effort the main loop's request carries, as /effort changes it.
 // turn.complete: a reading after each main-loop turn (subagent turns skipped),
 //   its context tokens appended to the history the chart draws.
 // session.measure: refreshes the figures (rate limits move between turns)
 //   without adding to the history.
-// ui.render (AbovePrompt): a hairline in the forecast's color, then two rows.
+// ui.render (AbovePrompt): two rows in a rounded frame of the forecast's color.
 //
 // No timer: the band changes only when one of these events fires.
 
@@ -32,7 +34,14 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     const result = await next(e)
     await take($, { reset: true, append: false })
+    await setEffort($, await startEffort($))
     return result
+  })
+
+  // turn.step streams: forward the chunks untouched.
+  on('turn.step', async function* ($, e, next) {
+    if (!e.agentId && typeof e.effort === 'string') await setEffort($, e.effort)
+    return yield* next(e)
   })
 
   on('turn.complete', async ($, e, next) => {
@@ -54,14 +63,19 @@ export const register: Register = on => {
     }
     const { Box, Text } = $.ui.resolve(e)
     const columns = Math.max(20, e.props.bodyColumns)
-    const band = layout(snap, columns - 2, await $.clock.now())
+    // A rounded frame in the forecast's color: two columns of border, two of padding.
+    const band = layout(snap, columns - 4, await $.clock.now())
     return (
-      <Box flexDirection="column">
-        <Text color={band.lineColor} wrap="truncate">
-          {'─'.repeat(columns)}
-        </Text>
+      <Box
+        key="frame"
+        flexDirection="column"
+        width={columns}
+        borderStyle="round"
+        borderColor={band.lineColor}
+        paddingX={1}
+      >
         {band.rows.map(row => (
-          <Box flexDirection="row" paddingX={1}>
+          <Box flexDirection="row">
             {row.map(s => (
               <Text color={s.color} dimColor={s.dim} bold={s.bold} wrap="truncate">
                 {s.text}
@@ -72,6 +86,25 @@ export const register: Register = on => {
       </Box>
     )
   })
+}
+
+const LEVELS = ['low', 'medium', 'high', 'xhigh', 'max']
+
+/** The effort before any request: the variable, else the setting. */
+async function startEffort($: Api): Promise<string | undefined> {
+  try {
+    const env = await $.env.get('CLAUDE_CODE_EFFORT_LEVEL')
+    if (env && LEVELS.includes(env)) return env
+    const setting = await $.settings.read({ key: 'effortLevel' })
+    return typeof setting === 'string' && LEVELS.includes(setting) ? setting : undefined
+  } catch {
+    return undefined
+  }
+}
+
+async function setEffort($: Api, effort: string | undefined) {
+  if (!effort) return
+  await update($, snapshot, prev => (prev && prev.effort !== effort ? { ...prev, effort } : prev))
 }
 
 async function take(
@@ -92,6 +125,7 @@ async function take(
       if (opts.append && tokens > 0) history = [...history, tokens].slice(-HISTORY)
       const next: Snapshot = {
         model,
+        ...(prev?.effort ? { effort: prev.effort } : {}),
         tokens,
         window: ctx.window,
         percent,

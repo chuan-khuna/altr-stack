@@ -23,6 +23,7 @@ const text = (row: { text: string }[] | undefined) => (row ?? []).map(s => s.tex
 function snap(over: Partial<Snapshot> = {}): Snapshot {
   return {
     model: 'Opus 5.5',
+    effort: 'high',
     tokens: 134_400,
     window: 200_000,
     percent: 67,
@@ -85,7 +86,7 @@ test('number and time formats', async () => {
   expect(duration(754_000)).toBe('12:34')
   expect(duration(3_754_000)).toBe('01:02:34')
   expect(until(NOW + 2.5 * H, NOW)).toBe('2h30m')
-  expect(until(NOW + 74.5 * H, NOW)).toBe('3d02h')
+  expect(until(NOW + 74.5 * H, NOW)).toBe('3d02h30m')
   expect(until(NOW + 45 * 60_000, NOW)).toBe('45m')
   expect(until(NOW - 1, NOW)).toBe('now')
 })
@@ -104,34 +105,38 @@ test('chart and delta of the recent turns', async () => {
   expect(delta([1])).toBe('')
 })
 
-test('wide band: model, context, last turn; then limits with time and cost at the right', async () => {
+test('wide band: model, effort, context, cost, last turn; then limits with time at the right', async () => {
   const band = layout(snap(), 118, NOW)
   expect(band.lineColor).toBe('yellow')
   expect(band.rows.length).toBe(2)
   const r1 = text(band.rows[0])
   const r2 = text(band.rows[1])
-  expect(r1).toBe('Opus 5.5   ☂ Showers ▓▓▓▓▓▓▒░░░ 67% 134k/200k   ▁▂▂█ ▲+98k last turn')
-  expect(r2.startsWith('☀ 5h 12% ⟳2h30m   ☀ 7d 41% ⟳3d02h · use 0.44%/h · left 0.79%/h')).toBe(true)
-  expect(r2.endsWith('12:34 · $1.23')).toBe(true)
+  expect(r1).toBe('Opus 5.5 (high)   ☂ Showers ▓▓▓▓▓▓▒░░░ 67% 134k/200k ($1.23)   ▁▂▂█ ▲+98k last turn')
+  expect(r2.startsWith('5h 12% 2h30m   7d 41% 3d02h30m · use 0.44%/h · left 0.79%/h ')).toBe(true)
+  expect(r2.endsWith(' 12:34')).toBe(true)
   expect([...r2].length).toBe(118)
 })
 
-test('narrow widths drop use/left, then the chart, then the delta', async () => {
-  const at = (cols: number) => {
-    const rows = layout(snap(), cols, NOW).rows
-    return [text(rows[0]), text(rows[1])] as const
-  }
-  const [r1a, r2a] = at(77)
-  expect(r2a.includes('use')).toBe(false)
-  expect(r1a.includes('▁▂▂█')).toBe(true)
-  const [r1b] = at(64)
-  expect(r1b.includes('▁▂▂█')).toBe(false)
-  expect(r1b.includes('▲+98k')).toBe(true)
-  const [r1c] = at(50)
-  expect(r1c).toBe('Opus 5.5   ☂ Showers ▓▓▓▓▓▓▒░░░ 67% 134k/200k')
+test('narrow widths drop the chart, then the delta, the cost and the effort', async () => {
+  const at = (cols: number) => text(layout(snap(), cols, NOW).rows[0])
+  expect(at(80)).toBe('Opus 5.5 (high)   ☂ Showers ▓▓▓▓▓▓▒░░░ 67% 134k/200k ($1.23)   ▲+98k last turn')
+  expect(at(70)).toBe('Opus 5.5 (high)   ☂ Showers ▓▓▓▓▓▓▒░░░ 67% 134k/200k ($1.23)')
+  expect(at(56)).toBe('Opus 5.5 (high)   ☂ Showers ▓▓▓▓▓▓▒░░░ 67% 134k/200k')
+  expect(at(50)).toBe('Opus 5.5   ☂ Showers ▓▓▓▓▓▓▒░░░ 67% 134k/200k')
 })
 
-test('no rate limits: row 2 is only time and cost, at the right', async () => {
+test('a narrow row 2 drops use/left', async () => {
+  const r2 = text(layout(snap(), 60, NOW).rows[1])
+  expect(r2.includes('use')).toBe(false)
+  expect(r2.startsWith('5h 12% 2h30m   7d 41% 3d02h30m ')).toBe(true)
+})
+
+test('no rate limits: row 2 is only the time, at the right', async () => {
   const r2 = text(layout(snap({ rateLimits: [], costUsd: null }), 40, NOW).rows[1])
   expect(r2).toBe(' '.repeat(35) + '12:34')
+})
+
+test('no effort known: the model stands alone', async () => {
+  const { effort: _, ...rest } = snap()
+  expect(text(layout(rest, 118, NOW).rows[0]).startsWith('Opus 5.5   ☂')).toBe(true)
 })

@@ -3,6 +3,7 @@ import { expect, test } from 'claude-code/testing'
 import type { HourRow } from '../types'
 import {
   HOUR,
+  NO_DATA,
   WEEK,
   cumulative,
   heatmap,
@@ -11,6 +12,7 @@ import {
   parseOffset,
   parseRows,
   rowsIn,
+  runs,
   serialize,
   tzOf,
   upsert,
@@ -102,6 +104,17 @@ test('heatmap, chart, pace and weeks draw from the rows', () => {
   expect(heat.days[3]?.cells[3]).toBe('· ')
   expect(heat.days[3]?.cells[12]).toBe('██')
 
+  // An hour with no reading is a no-data cell, drawn apart from the rest.
+  const gap = rows.filter(r => r.ts !== wr[30]?.ts)
+  const holed = heatmap(rowsIn(gap, w), w, now, 'seven_day')
+  const flat = holed.days.flatMap(d => d.cells)
+  expect(flat.filter(c => c === NO_DATA).length).toBe(heat.days.flatMap(d => d.cells).filter(c => c === NO_DATA).length + 1)
+  expect(runs(['· ', NO_DATA, NO_DATA, '██'])).toEqual([
+    { text: '· ', isEmpty: false },
+    { text: '. . ', isEmpty: true },
+    { text: '██', isEmpty: false },
+  ])
+
   const chart = cumulative(wr, w, now, 'seven_day', 56, 8)
   expect(chart.length).toBe(9)
   expect(chart[0]).toMatch(/^  50┤/)
@@ -147,6 +160,11 @@ test('a reading is written to the log and drawn in the pane', async ($, on) => {
   on('ui.log', (_, e) => {
     throw new Error(e.text)
   })
+  const closed: string[] = []
+  on('ui.close', (_, e) => {
+    closed.push(e.id)
+    return { value: undefined }
+  })
   on('command.register', () => ({ value: { command: 'usage-chart' } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.measure', (_, e) => ({ changed: e.changed }))
@@ -181,6 +199,10 @@ test('a reading is written to the log and drawn in the pane', async ($, on) => {
     expect(await ui.find({ type: 'Text', text: /heaviest/ })).toBeTruthy()
     await ui.press({ key: 'now' })
     await ui.press({ key: 'tab-week' })
+
+    // The x button closes the pane.
+    await ui.press({ key: 'close' })
+    expect(closed[closed.length - 1]).toBe('usage-chart')
     await ui.unmount()
   }
 })
