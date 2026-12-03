@@ -20,6 +20,7 @@ import {
   parseOffset,
   parseRows,
   rowsIn,
+  runs,
   serialize,
   upsert,
   weekSummaries,
@@ -111,7 +112,7 @@ export const register: Register = on => {
     const offset = parseOffset(e.args, rows, await $.clock.now())
     if (offset === undefined) return { text: `Usage: /${COMMAND} [weeks back | YYYY-MM-DD]` }
     await update($, viewAtom, (v): View => ({ ...v, offset, tab: 'week' }))
-    const { isPlaced } = await $.ui.open({ id: PANE, title: 'Usage', focus: true })
+    const { isPlaced } = await $.ui.open({ id: PANE, title: 'Usage', focus: true, closeOnEscape: true })
     return {
       text: isPlaced
         ? `Usage pane opened${offset ? `, ${offset} week(s) back` : ''}.`
@@ -129,6 +130,11 @@ export const register: Register = on => {
     const setView = (fn: (v: View) => View) => () => void update($, viewAtom, fn)
     const go = (offset: number) => setView(v => ({ ...v, offset: Math.max(0, offset) }))
     const tab = (t: Tab) => setView(v => ({ ...v, tab: t }))
+    const close = (
+      <Button key="close" hotkey="x" role="dismiss" onPress={() => void $.ui.close({ id: PANE })}>
+        x
+      </Button>
+    )
 
     const w = weekWindow(rows, now, view.offset)
     const wr = rowsIn(rows, w)
@@ -159,6 +165,7 @@ export const register: Register = on => {
         <Button key="compare" hotkey="c" onPress={setView(v => ({ ...v, compare: !v.compare }))}>
           {view.compare ? 'compare: on' : 'compare: off'}
         </Button>
+        {close}
       </Box>
     )
 
@@ -172,6 +179,7 @@ export const register: Register = on => {
     if (!rows.length) {
       return (
         <Box flexDirection="column" gap={1}>
+          {close}
           <Text dimColor>
             No readings yet. Usage is recorded after each reply on a Claude subscription, to
             ~/.claude/usage-log/hourly.jsonl.
@@ -294,7 +302,9 @@ export const register: Register = on => {
           {heat.days.map(d => (
             <Text wrap="truncate-end">
               <Text dimColor>{`${d.label}  `}</Text>
-              <Text color="claude">{d.cells.join('')}</Text>
+              {runs(d.cells).map(r =>
+                r.isEmpty ? <Text dimColor>{r.text}</Text> : <Text color="claude">{r.text}</Text>,
+              )}
             </Text>
           ))}
           <Text dimColor>

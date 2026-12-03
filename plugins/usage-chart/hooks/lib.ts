@@ -206,6 +206,21 @@ export function bar(pct: number, width: number): string {
 
 export type HeatDay = { label: string; cells: string[] }
 
+/** A heatmap cell for an hour with no reading; the pane draws it grey. */
+export const NO_DATA = '. '
+
+/** Consecutive cells joined, the no-reading ones apart from the rest. */
+export function runs(cells: readonly string[]): { text: string; isEmpty: boolean }[] {
+  const out: { text: string; isEmpty: boolean }[] = []
+  for (const c of cells) {
+    const isEmpty = c === NO_DATA
+    const last = out[out.length - 1]
+    if (last && last.isEmpty === isEmpty) last.text += c
+    else out.push({ text: c, isEmpty })
+  }
+  return out
+}
+
 export type Heatmap = { days: HeatDay[]; peak?: { ts: number; value: number }; max: number }
 
 /** Day by hour of the points `kind` used, two columns to an hour. */
@@ -230,7 +245,12 @@ export function heatmap(weekRows: readonly HourRow[], w: Window, now: number, ki
         cells.push('  ')
         continue
       }
-      const v = byKey.get(hourKey(t))?.delta[kind] ?? 0
+      const row = byKey.get(hourKey(t))
+      if (!row?.limits[kind] && t !== nowHour) {
+        cells.push(NO_DATA)
+        continue
+      }
+      const v = row?.delta[kind] ?? 0
       if (v <= 0) {
         cells.push(t === nowHour ? '● ' : '· ')
         continue
