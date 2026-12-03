@@ -112,7 +112,7 @@ test('wide band: model, effort, context, cost, last turn; then limits with time 
   const r1 = text(band.rows[0])
   const r2 = text(band.rows[1])
   expect(r1).toBe('Opus 5.5 (high)   ☂ Showers ▓▓▓▓▓▓▒░░░ 67% 134k/200k ($1.23)   ▁▂▂█ ▲+98k last turn')
-  expect(r2.startsWith('5h 12% 2h30m   7d 41% 3d02h30m ')).toBe(true)
+  expect(r2.startsWith('5h 12% 2h30m   7d 41% 3d02h30m · use 0.44%/h · left 0.79%/h ')).toBe(true)
   expect(r2.endsWith(' 12:34')).toBe(true)
   expect([...r2].length).toBe(118)
 })
@@ -123,6 +123,12 @@ test('narrow widths drop the chart, then the delta, the cost and the effort', as
   expect(at(70)).toBe('Opus 5.5 (high)   ☂ Showers ▓▓▓▓▓▓▒░░░ 67% 134k/200k ($1.23)')
   expect(at(56)).toBe('Opus 5.5 (high)   ☂ Showers ▓▓▓▓▓▓▒░░░ 67% 134k/200k')
   expect(at(50)).toBe('Opus 5.5   ☂ Showers ▓▓▓▓▓▓▒░░░ 67% 134k/200k')
+})
+
+test('a narrow row 2 drops use/left', async () => {
+  const r2 = text(layout(snap(), 60, NOW).rows[1])
+  expect(r2.includes('use')).toBe(false)
+  expect(r2.startsWith('5h 12% 2h30m   7d 41% 3d02h30m ')).toBe(true)
 })
 
 test('no rate limits: row 2 is only the time, at the right', async () => {

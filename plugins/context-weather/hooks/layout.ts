@@ -149,8 +149,9 @@ export function delta(history: number[]): string {
 
 const width = (spans: Span[]) => spans.reduce((n, s) => n + [...s.text].length, 0)
 
-// "5h 12% 2h30m   7d 41% 3d02h30m": each percent in its level's color.
-function limitSpans(limits: Limit[], now: number): Span[] {
+// "5h 12% 2h30m   7d 41% 3d02h30m · use 0.44%/h · left 0.79%/h": each
+// percent, and the 7d use, in its level's color.
+function limitSpans(limits: Limit[], now: number, withPace: boolean): Span[] {
   const out: Span[] = []
   const five = limits.find(l => l.kind === 'five_hour')
   const seven = limits.find(l => l.kind === 'seven_day')
@@ -165,14 +166,22 @@ function limitSpans(limits: Limit[], now: number): Span[] {
     const pace = Number.isNaN(resets) ? null : sevenDayPace(seven.percentUsed, resets, now)
     const lv = LEVEL[pace ? pace.level : fiveHourLevel(seven.percentUsed)]
     out.push({ text: '7d ', dim: true }, { text: `${Math.round(seven.percentUsed)}%`, color: lv.color })
-    if (pace) out.push({ text: ` ${until(resets, now)}`, dim: true })
+    if (pace) {
+      out.push({ text: ` ${until(resets, now)}`, dim: true })
+      if (withPace) {
+        const f = (n: number | null) => (n === null ? '–' : n.toFixed(2))
+        out.push({ text: ' · use ', dim: true }, { text: `${f(pace.use)}%/h`, color: lv.color })
+        out.push({ text: ` · left ${f(pace.left)}%/h`, dim: true })
+      }
+    }
   }
   return out
 }
 
 // Row 1: `Model (effort)   ☀ Clear ▓▓░░░░░░░░ 11% 109k/1M ($1.33)   ▁▂▂█ ▲+98k last turn`.
-// Row 2: the rate limits, the session time at the right.
-// Narrow widths drop, in order: the chart, the delta, the cost, the effort.
+// Row 2: the rate limits and the 7d use/left, the session time at the right.
+// Narrow widths drop use/left from row 2, and from row 1, in order: the chart,
+// the delta, the cost, the effort.
 export function layout(snap: Snapshot, columns: number, now: number): Band {
   const f = forecastFor(snap.percent)
   const model = (withEffort: boolean): Span[] => {
@@ -200,10 +209,15 @@ export function layout(snap: Snapshot, columns: number, now: number): Band {
     if (d) out.push({ text: d }, { text: ' last turn', dim: true })
     return out
   }
-  const left = limitSpans(snap.rateLimits, now)
   const right: Span[] = [{ text: duration(snap.measuredAt - snap.startedAt), dim: true }]
-  const gap = Math.max(left.length ? 3 : 0, columns - width(left) - width(right))
-  const row2: Span[] = [...left, { text: ' '.repeat(gap) }, ...right]
+  const row2 = (withPace: boolean): Span[] => {
+    const left = limitSpans(snap.rateLimits, now, withPace)
+    const gap = Math.max(left.length ? 3 : 0, columns - width(left) - width(right))
+    return [...left, { text: ' '.repeat(gap) }, ...right]
+  }
+  // Row 2 drops use/left when it does not fit.
+  const full = row2(true)
+  const limits = width(full) <= columns ? full : row2(false)
 
   const steps: [boolean, boolean, boolean, boolean][] = [
     [true, true, true, true],
@@ -217,5 +231,5 @@ export function layout(snap: Snapshot, columns: number, now: number): Band {
     row1 = [...model(withEffort), ...context, ...cost(withCost), ...lastTurn(withChart, withDelta)]
     if (width(row1) <= columns) break
   }
-  return { lineColor: f.color, rows: [row1, row2] }
+  return { lineColor: f.color, rows: [row1, limits] }
 }
