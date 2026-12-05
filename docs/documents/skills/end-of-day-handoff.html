@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>end-of-day-handoff — altr-stack</title>
+    <meta name="description" content="End-of-day-handoff skill: saves where you stopped and the first step for tomorrow as a note in the project." />
+    <link rel="stylesheet" href="../../shared/globals.css" />
+    <script src="../../shared/doc.js"></script>
+  </head>
+  <body>
+    <div class="page">
+      <header class="topbar">
+        <nav class="crumbs" aria-label="Breadcrumb"><a href="INDEX.html">skills</a> / end-of-day-handoff</nav>
+        <div data-doc-controls></div>
+      </header>
+
+      <div class="layout">
+        <main class="content">
+          <div class="header">
+            <p class="eyebrow">productivity · skill</p>
+            <h1>end-of-day-handoff</h1>
+            <p class="lede">Stop for the day without losing your place. The skill writes a note in the project, and tomorrow you, or a fresh agent, start from its first step.</p>
+            <div class="meta">
+              <span class="tag">skills/productivity/end-of-day-handoff</span>
+              <span class="tag">writes .claude/handoffs/</span>
+              <span class="tag">manual only</span>
+            </div>
+          </div>
+
+          <h2 id="what-it-does">What it does</h2>
+          <p>end-of-day-handoff writes a note for a cold reader. The cold reader is you after a night's sleep, or a fresh agent that did not see this conversation. They know the codebase. They do not know what you tried today, what you decided, or where the work stopped.</p>
+          <p>The note holds what git cannot: the reason for each decision, the dead ends, and the exact stopping point. For what git, issues, specs or ADRs already hold, the note gives a pointer, such as a short commit hash, a path or a URL. It does not copy their content.</p>
+          <p>The note ends with a first step that you can start in five minutes. The test for the note: the cold reader can start that step and ask you nothing.</p>
+
+          <h2 id="when-to-use-it">When to use it</h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Situation</th><th>Use</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>You stop for the day and want to continue tomorrow.</td><td><code>/end-of-day-handoff</code></td></tr>
+                <tr><td>You give the work to a fresh agent with no context.</td><td><code>/end-of-day-handoff</code>, then start the agent with <code>Resume from @.claude/handoffs/&lt;file&gt;</code></td></tr>
+                <tr><td>You come back to the work in a new session.</td><td><code>Resume from @.claude/handoffs/&lt;file&gt;</code></td></tr>
+                <tr><td>You must not forget one thing, such as a check before you merge.</td><td><code>/end-of-day-handoff check the staging deploy before you merge</code></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>The skill sets <code>disable-model-invocation: true</code>. Claude does not start it by itself. You call it by name.</p>
+
+          <h2 id="how-it-works">How it works</h2>
+          <figure class="diagram">
+            <pre class="mermaid">
+flowchart LR
+  A["Collect loose ends"] --> B["Read the whole conversation"]
+  B --> C["Write one note per task"]
+  C --> D["Report in chat"]
+  D --> E{"Arguments given?"}
+  E -- no --> F["Ask: Anything you must not forget?"]
+  F --> G["Add the answer under Remember"]
+  E -- yes --> H["Done"]
+            </pre>
+            <figcaption>One end-of-day handoff</figcaption>
+          </figure>
+          <ol>
+            <li>
+              <p><strong>Collect the loose ends.</strong> The skill runs these commands from the repository root:</p>
+              <pre><code class="language-bash">git status --short --branch       # branch, uncommitted changes
+git rev-parse --short HEAD        # HEAD hash for the note's header
+git log --oneline '@{u}..'        # unpushed; no upstream means the whole branch is unpushed
+git log --oneline 'origin/HEAD..' # on this branch, not yet on the default branch
+git stash list
+git worktree list
+gh pr status                      # skip if gh is not installed</code></pre>
+              <p>It also lists what the conversation started and left running: dev servers, watchers, background shells and background agents. If the branch has no upstream, the whole branch counts as unpushed. Outside a git repository, it lists only the running processes. The step is done when each loose end has a line, or the skill has checked that there are none.</p>
+            </li>
+            <li><strong>Read the conversation for the work.</strong> The skill reads the whole conversation, from its first message. It fills Done, Stopped at, Decisions, Dead ends and Open questions. Each argument you passed goes under Remember. If the session started from a handoff note, it carries over the decisions and dead ends that are still true. The step is done when each finished item has a pointer, each decision has its reason, and each dead end has the result that ruled it out.</li>
+            <li><strong>Write the note.</strong> The skill writes the note to <code>.claude/handoffs/YYYY-MM-DD-&lt;slug&gt;.md</code> under the repository root. The slug is 2 to 4 words that name the task. For more detail, see <a href="#what-it-writes">What it writes</a>.</li>
+            <li><strong>Report in chat.</strong> In a few lines, the skill gives you each note's path and the line to resume from it, the first Next step, and the loose ends to deal with before you leave. Loose ends are uncommitted work, unpushed commits and processes that still run. If you passed no arguments, it ends with one question: “Anything you must not forget?” Your answer goes under Remember.</li>
+          </ol>
+
+          <h2 id="what-it-writes">What it writes</h2>
+          <p>The skill writes one Markdown note per task, at <code>.claude/handoffs/YYYY-MM-DD-&lt;slug&gt;.md</code>. Outside a repository, the note goes under the current directory.</p>
+          <ul>
+            <li>If the conversation worked on more than one task, you get one note for each task.</li>
+            <li>If a note for the same task and today's date exists, the skill updates it.</li>
+            <li>If the session started from a handoff note, the new note keeps the old slug.</li>
+          </ul>
+
+          <h3 id="sections">The sections</h3>
+          <p>A note has a one-line title that says where the work stands, then a header line with the date, repository, branch and HEAD hash. The sections follow in this order. A section is in the note only when it has content.</p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Section</th><th>What it holds</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>Remember</td><td>Each item you asked to keep, in your words.</td></tr>
+                <tr><td>Done</td><td>What the session finished, one line each, with a pointer: a short commit hash, a path or a PR URL.</td></tr>
+                <tr><td>Stopped at</td><td>The task and the exact point: <code>path:line</code>, the failing test, the half-written function.</td></tr>
+                <tr><td>Read first</td><td>The files to read and why, and the skills this session used.</td></tr>
+                <tr><td>Next</td><td>Numbered steps. The first one is concrete and takes five minutes to start. Each step says how you know it is done.</td></tr>
+                <tr><td>Decisions</td><td>Each decision, its reason, and the alternative you rejected, with the reason.</td></tr>
+                <tr><td>Dead ends</td><td>What you tried, and the error or result that ruled it out.</td></tr>
+                <tr><td>Open questions</td><td>A checkbox for each question, and who or what can answer it.</td></tr>
+                <tr><td>Loose ends</td><td>Uncommitted files, unpushed commits, stashes, worktrees, PRs, and the processes that ran at handoff, with the command to start each again.</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3 id="rules">The rules</h3>
+          <ul>
+            <li><strong>Name things exactly.</strong> “Fix the auth bug” is a wish. “Make <code>test_refresh_expired</code> pass in <code>tests/auth_test.py</code>” is a step.</li>
+            <li><strong>Point, don't copy.</strong> Give a short commit hash, a path or a URL for what git, issues, specs or ADRs already hold.</li>
+            <li><strong>Keep your language.</strong> The note uses the language you wrote in during the session. Code, paths, commands and identifiers stay exactly as they are.</li>
+            <li><strong>Redact secrets.</strong> API keys, tokens, passwords and personal data appear as <code>&lt;redacted&gt;</code>.</li>
+          </ul>
+
+          <h3 id="example">An example</h3>
+          <p>A note for a task that is half done. It has nothing for Read first or Open questions, so those sections are not in the note.</p>
+          <pre><code class="language-markdown"># Token refresh retries work; the expired-token test still fails
+
+2026-12-05 · shop-api · `fix/token-refresh` @ `3f9c2ab`
+
+## Remember
+
+- check the staging deploy before you merge
+
+## Done
+
+- Retry once on 401 from the auth service: `3f9c2ab`
+
+## Stopped at
+
+Make `test_refresh_expired` pass in `tests/auth_test.py`. It fails at
+`src/auth/refresh.py:88`: the test compares a naive datetime with an aware one.
+
+## Next
+
+1. **First:** open `src/auth/refresh.py:88` and make both datetimes timezone-aware.
+   Done when `pytest tests/auth_test.py -k refresh_expired` passes.
+2. Push the branch and open the PR. Done when CI is green.
+
+## Decisions
+
+- Retry in the client: only the client knows the call is safe to repeat.
+  Rejected a retry middleware: it would also repeat POST requests.
+
+## Dead ends
+
+- Mock `datetime.now` in the test: the auth library reads `time.time()`,
+  so the mock had no effect.
+
+## Loose ends
+
+- Unpushed: `3f9c2ab`
+- Running at handoff: dev server: `make dev`</code></pre>
+          <p>The report in chat for the same note:</p>
+          <pre><code class="language-txt">Resume from @.claude/handoffs/2026-12-05-token-refresh.md
+First: open src/auth/refresh.py:88 and make both datetimes timezone-aware.
+Before you leave: 1 unpushed commit (3f9c2ab); the dev server still runs.</code></pre>
+
+          <h2 id="common-questions">Common questions</h2>
+          <dl class="faq">
+            <dt>Do I need a git repository?</dt>
+            <dd>No. Outside a repository, the skill lists only the running processes. It writes the note under the current directory.</dd>
+            <dt>Do I need the GitHub CLI?</dt>
+            <dd>No. The skill skips <code>gh pr status</code> when <code>gh</code> is not installed.</dd>
+            <dt>Will the note show up in <code>git status</code>?</dt>
+            <dd>It does if git does not ignore it. The skill checks with <code>git check-ignore</code>. If the note is not ignored, the skill tells you and offers to add <code>.claude/handoffs/</code> to <code>.gitignore</code>.</dd>
+            <dt>What if I run it twice in one day?</dt>
+            <dd>The skill updates today's note for the same task. It does not write a second note.</dd>
+            <dt>I worked on two tasks today. What do I get?</dt>
+            <dd>Two notes, one for each task.</dd>
+            <dt>What do I pass as an argument?</dt>
+            <dd>Anything you must not forget. Each argument goes under Remember, in your words. If you pass nothing, the skill asks you at the end.</dd>
+            <dt>Does it fix my loose ends?</dt>
+            <dd>No. It lists them in the note and in the chat report. You decide whether to commit, push or stop each one.</dd>
+          </dl>
+
+          <h2 id="its-working-if">It’s working if</h2>
+          <ul class="checks">
+            <li>The first Next step names a file to open or a command to run, and says what shows it worked.</li>
+            <li>You, or a fresh agent, can start that step without a question.</li>
+            <li>Each decision has its reason, and each dead end has the error or result that ruled it out.</li>
+            <li>Each finished item points to a commit hash, a path or a PR URL.</li>
+            <li>Each loose end has a line: uncommitted work, unpushed commits, stashes, worktrees, PRs and running processes.</li>
+            <li>No API keys, tokens, passwords or personal data are in the note.</li>
+          </ul>
+
+          <h2 id="where-it-fits">Where it fits</h2>
+          <p>end-of-day-handoff closes a work session. The next session opens from its note. If you end that session with the skill again, the new note keeps the slug and carries over the decisions and dead ends that are still true.</p>
+          <pre><code class="language-txt">work session → /end-of-day-handoff → .claude/handoffs/YYYY-MM-DD-&lt;slug&gt;.md
+next session → Resume from @.claude/handoffs/&lt;file&gt; → work → /end-of-day-handoff (same slug)</code></pre>
+          <p>Source: <a href="../../../skills/productivity/end-of-day-handoff/SKILL.md"><code>skills/productivity/end-of-day-handoff/SKILL.md</code></a></p>
+        </main>
+
+        <nav class="toc" data-auto aria-label="Table of contents"></nav>
+      </div>
+    </div>
+  </body>
+</html>
