@@ -25,6 +25,14 @@ window.DOC_GLOSSARY = [
     more: "calm-down assign writes one. The test: a fresh agent can start work and ask you nothing.",
   },
   {
+    id: "cold-reader",
+    term: "Cold reader",
+    group: "Work and planning",
+    match: "\\bcold readers?\\b",
+    short: "A reader who knows the codebase but nothing of today's session: you after a night's sleep, or a fresh agent.",
+    more: "end-of-day-handoff writes its note for this reader. The note is good when the cold reader can start the first step and ask nothing.",
+  },
+  {
     id: "triage-call",
     term: "Triage call",
     group: "Work and planning",
@@ -125,6 +133,13 @@ window.DOC_GLOSSARY = [
     match: "\\bADRs?\\b",
     short: "Architecture Decision Record. A short document that records one decision, its context, and its consequences.",
   },
+  {
+    id: "slug",
+    term: "Slug",
+    group: "Writing and notes",
+    match: "\\bslugs?\\b",
+    short: "A short name in lowercase words joined by hyphens, used in a file name or a URL. For example: token-refresh.",
+  },
 
   // ---------- Tools and integrations ----------
   {
@@ -147,6 +162,27 @@ window.DOC_GLOSSARY = [
     group: "Tools and integrations",
     match: "\\bPuppeteer\\b",
     short: "A Node library that controls a headless Chrome browser. Scripts use it to load a page and measure it.",
+  },
+  {
+    id: "upstream",
+    term: "Upstream branch",
+    group: "Tools and integrations",
+    match: "\\bupstream\\b",
+    short: "The remote branch that your local branch tracks, such as origin/fix-login for your local fix-login. Commits that are not on it are unpushed.",
+  },
+  {
+    id: "stash",
+    term: "Stash",
+    group: "Tools and integrations",
+    match: "\\bstash(es)?\\b",
+    short: "Changes that git stash puts aside without a commit. They stay in the repository until you apply or drop them.",
+  },
+  {
+    id: "worktree",
+    term: "Worktree",
+    group: "Tools and integrations",
+    match: "\\bworktrees?\\b",
+    short: "An extra working folder for the same git repository. Each worktree has its own branch checked out, so you can work on two branches at once.",
   },
 
   // ---------- Dependencies and security ----------
