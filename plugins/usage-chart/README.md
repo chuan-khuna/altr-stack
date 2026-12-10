@@ -32,7 +32,7 @@ On this week, the 7-day bar shows the pace of the last 24 hours. It warns when t
 
 ## The log
 
-Each reading is folded into one line per local hour in `~/.claude/usage-log/hourly.jsonl`. A line keeps the last reading of each limit in that hour (`limits`) and the points used since the hour before (`delta`). After a reset, the delta is the new reading. The pane shows the last 26 weeks. The file keeps everything.
+Each reading is folded into one line per local hour in `~/.claude/usage-log/hourly.jsonl`. `~` is `HOME`. On Windows, where `HOME` is often not set, it is `USERPROFILE`, then `HOMEDRIVE` and `HOMEPATH`. If none is set, the mod records nothing and logs why. A line keeps the last reading of each limit in that hour (`limits`) and the points used since the hour before (`delta`). After a reset, the delta is the new reading. The pane shows the last 26 weeks. The file keeps everything.
 
 Several sessions can write the file at once. Each write checks the file's version and retries, up to three times, if another session wrote first.
 

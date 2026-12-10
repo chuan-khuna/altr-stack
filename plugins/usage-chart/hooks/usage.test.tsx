@@ -23,6 +23,8 @@ import {
 // A weekly window that resets Tue 2 Dec 2026 at 14:00 local time.
 const RESET = new Date(2026, 11, 2, 14).getTime()
 const iso = (ms: number) => new Date(ms).toISOString()
+/** The engine hands hooks a native path: on Windows `/home/me` reads `D:\home\me`. */
+const slashed = (path: string) => path.replace(/\\/g, '/')
 const at = (hoursBeforeReset: number) => RESET - hoursBeforeReset * HOUR + 10 * 60_000
 
 /** Readings every hour across three weeks, 0.5 points an hour while awake. */
@@ -130,6 +132,40 @@ test('heatmap, chart, pace and weeks draw from the rows', () => {
   expect(weeks[1]?.fiveHourHits).toBe(0)
 })
 
+test('with no HOME, as on Windows, the log goes under USERPROFILE', async ($, on) => {
+  const env: Record<string, string> = { USERPROFILE: 'C:\\Users\\me' }
+  const paths: string[] = []
+  const logged: string[] = []
+  on('clock.now', () => ({ value: at(4) }))
+  on('env.get', (_, e) => ({ value: env[e.name] }))
+  on('fs.exists', () => ({ value: false }))
+  on('fs.write', (_, e) => {
+    paths.push(e.path)
+    return { value: { isSet: true, version: 1 } }
+  })
+  on('ui.log', (_, e) => {
+    logged.push(e.text)
+    return { value: undefined }
+  })
+  on('session.measure', (_, e) => ({ changed: e.changed }))
+
+  const reading = {
+    context: { window: 200000 },
+    rateLimits: [{ kind: 'seven_day', percentUsed: 4, resetsAt: iso(RESET) }],
+    changed: ['rateLimits'],
+  } as never
+  await $.session.measure(reading)
+  expect(paths.length).toBe(1)
+  expect(slashed(paths[0] ?? '')).toMatch(/^C:\/Users\/me\/\.claude\/usage-log\/hourly\.jsonl$/)
+  expect(logged).toEqual([])
+
+  // Nor a relative `~` path when no home variable is set at all.
+  delete env.USERPROFILE
+  await $.session.measure(reading)
+  expect(paths.length).toBe(1)
+  expect(logged[0]).toMatch(/no home folder/)
+})
+
 const PANE = {
   plugin: 'usage-chart',
   component: 'Pane',
@@ -153,7 +189,7 @@ test('a reading is written to the log and drawn in the pane', async ($, on) => {
   on('fs.stat', () => ({ value: { kind: 'file', size: file?.length ?? 0, mtimeMs: 0, isLink: false, version: 1 } }))
   on('fs.read', () => ({ value: file ?? '' }))
   on('fs.write', (_, e) => {
-    expect(e.path).toBe('/home/me/.claude/usage-log/hourly.jsonl')
+    expect(slashed(e.path)).toMatch(/(^|:)\/home\/me\/\.claude\/usage-log\/hourly\.jsonl$/)
     file = e.text
     return { value: { isSet: true, version: 2 } }
   })
