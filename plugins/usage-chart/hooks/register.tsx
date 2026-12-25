@@ -40,9 +40,21 @@ const rowsAtom = atom({ plugin: 'usage-chart', key: 'rows' } as const, [] as Hou
 const initialView: View = { offset: 0, tab: 'week', compare: true }
 const viewAtom = atom({ plugin: 'usage-chart', key: 'view' } as const, initialView)
 
+/**
+ * The home folder. Windows often has no `HOME`, and `$.fs` does not expand `~`:
+ * a `~/…` path would land under the session's working directory.
+ */
+async function homeDir($: EngineInterface): Promise<string> {
+  const home = (await $.env.get('HOME')) || (await $.env.get('USERPROFILE'))
+  if (home) return home
+  const drive = await $.env.get('HOMEDRIVE')
+  const path = await $.env.get('HOMEPATH')
+  if (drive && path) return `${drive}${path}`
+  throw new Error('no home folder: HOME and USERPROFILE are not set')
+}
+
 async function logPath($: EngineInterface): Promise<string> {
-  const home = (await $.env.get('HOME')) ?? '~'
-  return `${home}/.claude/usage-log/hourly.jsonl`
+  return `${await homeDir($)}/.claude/usage-log/hourly.jsonl`
 }
 
 type FileRead = { rows: HourRow[]; exists: boolean; version?: number }
